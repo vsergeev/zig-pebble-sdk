@@ -97,6 +97,25 @@ const PebbleSDKPaths = struct {
     pebble_linker_script_template_path: []const u8,
 };
 
+// Mirrors what pebble-tool does
+fn default_pebble_data_dir(b: *std.Build) []const u8 {
+    const env = b.graph.environ_map;
+    const home = env.get("HOME") orelse
+        std.debug.panic("Unable to determine Pebble SDK path. Please set the 'pebble_sdk_path' build option.", .{});
+
+    if (b.graph.host.result.os.tag == .macos)
+        return b.pathJoin(&.{ home, "Library/Application Support/Pebble SDK" });
+
+    const legacy_dir = b.pathJoin(&.{ home, ".pebble-sdk" });
+    if (std.Io.Dir.cwd().access(b.graph.io, legacy_dir, .{})) |_| {
+        return legacy_dir;
+    } else |_| {
+        const xdg_data_home = env.get("XDG_DATA_HOME") orelse "";
+        const data_home = if (xdg_data_home.len > 0) xdg_data_home else b.pathJoin(&.{ home, ".local/share" });
+        return b.pathJoin(&.{ data_home, "pebble-sdk" });
+    }
+}
+
 fn pebble_sdk_paths(b: *std.Build, pebble_sdk_path: []const u8, platform: PebblePlatform) PebbleSDKPaths {
     // Construct various pebble sdk subpaths
     const toolchain_bin_path = b.pathJoin(&.{ pebble_sdk_path, "toolchain/arm-none-eabi/bin" });
@@ -469,13 +488,8 @@ pub fn addPebbleApplication(b: *std.Build, options: PebbleApplicationOptions) vo
     const optimize = options.optimize;
 
     // Look up pebble sdk path
-    const pebble_sdk_path = b.option([]const u8, "pebble_sdk_path", "Pebble SDK path (default ~/.pebble-sdk/SDKs/current/)") orelse path: {
-        if (b.graph.environ_map.get("HOME")) |home_path| {
-            break :path b.pathJoin(&.{ home_path, ".pebble-sdk/SDKs/current" });
-        } else {
-            std.debug.panic("Unable to determine Pebble SDK path. Please set the 'pebble_sdk_path' build option.", .{});
-        }
-    };
+    const pebble_sdk_path = b.option([]const u8, "pebble_sdk_path", "Pebble SDK path (default <pebble-tool data dir>/SDKs/current/)") orelse
+        b.pathJoin(&.{ default_pebble_data_dir(b), "SDKs/current" });
 
     // Create app artifacts list
     var pebble_app_artifacts = std.array_list.Managed(struct {
