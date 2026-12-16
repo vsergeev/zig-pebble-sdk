@@ -1,3 +1,8 @@
+* v1.5.1 - 12/16/2026
+    * Improve Pebble SDK path lookup for other environments.
+    * Contributors
+        * liam-dev-c (@liam-dev-c) - 1700580
+
 * v1.5.0 - 11/08/2026
     * Migrate to Zig 0.17.
 
