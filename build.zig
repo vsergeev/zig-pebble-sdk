@@ -7,7 +7,7 @@ const std = @import("std");
 // Pebble Platform Constants
 ////////////////////////////////////////////////////////////////////////////////
 
-pub const PebblePlatform = enum { aplite, basalt, chalk, diorite, emery, flint, gabbro };
+pub const PebblePlatform = enum(u8) { aplite, basalt, chalk, diorite, flint, emery, gabbro };
 
 const PebblePlatformParameters = struct {
     MAX_APP_BINARY_SIZE: usize,
@@ -491,8 +491,31 @@ pub const PebbleApplicationOptions = struct {
 
 pub fn addPebbleApplication(b: *std.Build, options: PebbleApplicationOptions) void {
     // Resolve pebble target and optimize
-    const target = b.resolveTargetQuery(.{ .cpu_arch = .thumb, .os_tag = .freestanding, .abi = .eabi, .cpu_model = .{ .explicit = &std.Target.arm.cpu.cortex_m3 } });
+    var target = b.resolveTargetQuery(.{ .cpu_arch = .thumb, .os_tag = .freestanding, .abi = .eabi, .cpu_model = .{ .explicit = &std.Target.arm.cpu.cortex_m3 } });
     const optimize = options.optimize;
+
+    var minimumTarget: PebblePlatform = .gabbro;
+    for (options.pebble.targetPlatforms) |t| {
+        if (@backingInt(t) < @backingInt(minimumTarget)) {
+            minimumTarget = t;
+        }
+    }
+
+    switch (minimumTarget) {
+        .basalt, .chalk, .diorite, .flint => {
+            target.query.cpu_model = .{ .explicit = &std.Target.arm.cpu.cortex_m4 };
+        },
+        .emery, .gabbro => {
+            target.query.cpu_model = .{ .explicit = &std.Target.arm.cpu.star_mc1 };
+
+            // eaibhf breaks the emulator, but works on a physical device
+            // allows for faster floats
+            if (!b.graph.environ_map.contains("PEBBLE_EMULATOR")) {
+                target.query.abi = .eabihf;
+            }
+        },
+        else => {},
+    }
 
     // Look up pebble sdk path
     const pebble_sdk_path = b.option([]const u8, "pebble_sdk_path", "Pebble SDK path (default <pebble-tool data dir>/SDKs/current/)") orelse
