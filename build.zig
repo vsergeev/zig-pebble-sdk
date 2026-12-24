@@ -491,8 +491,21 @@ pub const PebbleApplicationOptions = struct {
 
 pub fn addPebbleApplication(b: *std.Build, options: PebbleApplicationOptions) void {
     // Resolve pebble target and optimize
-    const target = b.resolveTargetQuery(.{ .cpu_arch = .thumb, .os_tag = .freestanding, .abi = .eabi, .cpu_model = .{ .explicit = &std.Target.arm.cpu.cortex_m3 } });
+    var target = b.resolveTargetQuery(.{ .cpu_arch = .thumb, .os_tag = .freestanding, .abi = .eabi, .cpu_model = .{ .explicit = &std.Target.arm.cpu.cortex_m3 } });
     const optimize = options.optimize;
+
+    const target_newer = for (options.pebble.targetPlatforms) |t| {
+        if (t != .gabbro and t != .emery) break false;
+    } else true;
+
+    if (target_newer) {
+        target.query.cpu_model = .{ .explicit = &std.Target.arm.cpu.star_mc1 };
+
+        // eaibhf breaks the emulator, but works on a physical device
+        if (!b.graph.environ_map.contains("PEBBLE_EMULATOR")) {
+            target.query.abi = .eabihf;
+        }
+    }
 
     // Look up pebble sdk path
     const pebble_sdk_path = b.option([]const u8, "pebble_sdk_path", "Pebble SDK path (default <pebble-tool data dir>/SDKs/current/)") orelse
